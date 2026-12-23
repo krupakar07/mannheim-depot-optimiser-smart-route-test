@@ -1,0 +1,115 @@
+{
+  "schemaVersion": 1,
+  "source": "jd-smart-route-frontend",
+  "scope": "small-medium",
+  "capturedAt": "2026-12-23T09:00:00+01:00",
+  "totalRoutes": 3,
+  "totalStops": 8,
+  "totalParcels": 23,
+  "verifiedAgainstDisplayedTotals": true,
+  "localStopIdNote": "Snapshot-local identifier, not the JD stopCode. Repeated postcodes are separate stops.",
+  "routes": [
+    {
+      "routeCode": "RT9000000000001",
+      "stopCount": 3,
+      "parcelCount": 8,
+      "stops": [
+        {
+          "localStopId": "RT9000000000001-001",
+          "routeCode": "RT9000000000001",
+          "postcode": "67105",
+          "parcels": 2
+        },
+        {
+          "localStopId": "RT9000000000001-002",
+          "routeCode": "RT9000000000001",
+          "postcode": "67122",
+          "parcels": 3
+        },
+        {
+          "localStopId": "RT9000000000001-003",
+          "routeCode": "RT9000000000001",
+          "postcode": "67105",
+          "parcels": 3
+        }
+      ]
+    },
+    {
+      "routeCode": "RT9000000000002",
+      "stopCount": 3,
+      "parcelCount": 9,
+      "stops": [
+        {
+          "localStopId": "RT9000000000002-001",
+          "routeCode": "RT9000000000002",
+          "postcode": "67105",
+          "parcels": 1
+        },
+        {
+          "localStopId": "RT9000000000002-002",
+          "routeCode": "RT9000000000002",
+          "postcode": "67165",
+          "parcels": 6
+        },
+        {
+          "localStopId": "RT9000000000002-003",
+          "routeCode": "RT9000000000002",
+          "postcode": "67071",
+          "parcels": 2
+        }
+      ]
+    },
+    {
+      "routeCode": "RT9000000000003",
+      "stopCount": 2,
+      "parcelCount": 6,
+      "stops": [
+        {
+          "localStopId": "RT9000000000003-001",
+          "routeCode": "RT9000000000003",
+          "postcode": "68159",
+          "parcels": 4
+        },
+        {
+          "localStopId": "RT9000000000003-002",
+          "routeCode": "RT9000000000003",
+          "postcode": "68161",
+          "parcels": 2
+        }
+      ]
+    }
+  ],
+  "postcodes": [
+    {
+      "postcode": "67071",
+      "stops": 1,
+      "parcels": 2
+    },
+    {
+      "postcode": "67105",
+      "stops": 3,
+      "parcels": 6
+    },
+    {
+      "postcode": "67122",
+      "stops": 1,
+      "parcels": 3
+    },
+    {
+      "postcode": "67165",
+      "stops": 1,
+      "parcels": 6
+    },
+    {
+      "postcode": "68159",
+      "stops": 1,
+      "parcels": 4
+    },
+    {
+      "postcode": "68161",
+      "stops": 1,
+      "parcels": 2
+    }
+  ],
+  "syntheticDemo": true
+}
