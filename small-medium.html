@@ -4,7 +4,42 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mannheim Depot Optimizer — Smart Route TEST</title>
-<script src="smart-route-import.js"></script>
+<script>
+/* Smart Route capture validation. Runs entirely in the browser; no network or persistent storage. */
+(function(root){
+  'use strict';
+  const validCount=x=>Number.isSafeInteger(x)&&x>=0;
+  const zip=x=>typeof x==='string'&&/^\d{5}$/.test(x);
+  function validate(data){
+    const fail=msg=>{throw new Error(msg)};
+    if(!data||data.schemaVersion!==1||data.source!=='jd-smart-route-frontend'||data.scope!=='small-medium'||data.verifiedAgainstDisplayedTotals!==true)fail('Choose a completed Small & Medium Smart Route JSON export.');
+    if(!Array.isArray(data.routes)||!Array.isArray(data.postcodes)||!data.routes.length||data.routes.length>1000||![data.totalRoutes,data.totalStops,data.totalParcels].every(validCount)||!data.totalStops)fail('Invalid or empty Smart Route totals.');
+    if(typeof data.capturedAt!=='string'||!Number.isFinite(Date.parse(data.capturedAt)))fail('Missing or invalid capture timestamp.');
+    const ids=new Set(),routesSeen=new Set(),byZip=new Map(),routes=[];let stops=0,parcels=0;
+    for(const route of data.routes){
+      if(!route||typeof route.routeCode!=='string'||!/^RT\d{8,}$/.test(route.routeCode)||routesSeen.has(route.routeCode)||!validCount(route.stopCount)||!validCount(route.parcelCount)||!Array.isArray(route.stops))fail('Invalid or duplicate route.');
+      routesSeen.add(route.routeCode);let routeParcels=0;const rs=[];
+      for(const row of route.stops){
+        if(!row||row.routeCode!==route.routeCode||!zip(row.postcode)||!validCount(row.parcels)||typeof row.localStopId!=='string'||!row.localStopId.startsWith(route.routeCode+'-')||!/^\d+$/.test(row.localStopId.slice(route.routeCode.length+1))||ids.has(row.localStopId))fail('Invalid or duplicate stop in '+route.routeCode+'.');
+        ids.add(row.localStopId);routeParcels+=row.parcels;stops++;parcels+=row.parcels;
+        if(!validCount(stops)||!validCount(parcels)||stops>100000)fail('Capture exceeds supported size.');
+        const p=byZip.get(row.postcode)||{postcode:row.postcode,stops:0,parcels:0};p.stops++;p.parcels+=row.parcels;byZip.set(row.postcode,p);
+        rs.push({localStopId:row.localStopId,routeCode:route.routeCode,postcode:row.postcode,parcels:row.parcels});
+      }
+      if(rs.length!==route.stopCount||routeParcels!==route.parcelCount)fail('Route counts do not match '+route.routeCode+'.');
+      routes.push({routeCode:route.routeCode,stopCount:rs.length,parcelCount:routeParcels,stops:rs});
+    }
+    if(routes.length!==data.totalRoutes||stops!==data.totalStops||parcels!==data.totalParcels)fail('Capture totals do not match its stop records.');
+    const declared=new Set();for(const p of data.postcodes){const actual=p&&byZip.get(p.postcode);if(!actual||declared.has(p.postcode)||p.stops!==actual.stops||p.parcels!==actual.parcels)fail('Postcode totals do not match the underlying stop records.');declared.add(p.postcode);}
+    if(declared.size!==byZip.size)fail('Capture is missing postcode totals.');
+    return {capturedAt:data.capturedAt,totalRoutes:routes.length,totalStops:stops,totalParcels:parcels,routes,byZip:Object.fromEntries(byZip)};
+  }
+  function stopCount(capture,pins){return capture?pins.reduce((n,z)=>n+(capture.byZip[z]?.stops||0),0):null;}
+  function differences(capture,delivery){if(!capture)return[];return [...new Set([...Object.keys(capture.byZip),...Object.keys(delivery)])].map(postcode=>({postcode,planner:delivery[postcode]||0,smartRoute:capture.byZip[postcode]?.parcels||0})).filter(p=>p.planner!==p.smartRoute).sort((a,b)=>a.postcode.localeCompare(b.postcode));}
+  root.SmartRouteImport={validate,stopCount,differences};
+})(globalThis);
+
+</script>
 <link rel="preconnect" href="https://unpkg.com">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -162,7 +197,7 @@ const DEPOT=[49.54543,8.34155];
 let geojson=null,map=null,zipLayer=null,labelLayer=null,counts={},rawCounts={},pickupCounts={},pickupCount=0,redeliveryCounts={},features={},assignments={},names={},completed=new Set(),activeDriver=null;
 let mapUpdateSuspended=false;
 let smartRouteCapture=null,smartRouteStandalone=false;
-function smartStops(pins){return SmartRouteImport.stopCount(smartRouteCapture,pins)||0}
+function smartStops(pins){return window.SmartRouteImport.stopCount(smartRouteCapture,pins)||0}
 function smartStopText(pins){return smartRouteCapture?` · ${smartStops(pins).toLocaleString()} stops`:''}
 function smartRouteRawCounts(){return smartRouteCapture?Object.fromEntries(Object.values(smartRouteCapture.byZip).map(p=>[p.postcode,p.parcels])):{}}
 function smartRoutePopup(z){if(!smartRouteCapture)return '';const p=smartRouteCapture.byZip[z];return `<br>JD stops: ${p?.stops||0}<br>JD Smart Route parcels: ${p?.parcels||0}`;}
@@ -173,7 +208,7 @@ function updateSmartRouteSummary(){
   const c=smartRouteCapture;document.getElementById('mSmartStops').textContent=c.totalStops.toLocaleString();
   const assigned=Object.keys(c.byZip).filter(z=>owner(z)).reduce((n,z)=>n+c.byZip[z].stops,0);
   sum.textContent=`${c.totalRoutes} routes · ${c.totalStops.toLocaleString()} stops · ${c.totalParcels.toLocaleString()} JD parcels. ${assigned} assigned stops, ${c.totalStops-assigned} unassigned. Captured ${new Date(c.capturedAt).toLocaleString()}. ${smartRouteStandalone?'Smart Route delivery-only source.':'Stops overlaid on existing ITMS delivery counts.'}`;
-  const diff=SmartRouteImport.differences(c,counts),messages=[];
+  const diff=window.SmartRouteImport.differences(c,counts),messages=[];
   if(diff.length)messages.push(`${diff.length} postcode parcel mismatch(es): ${diff.slice(0,4).map(p=>`${p.postcode} (${p.planner} planner / ${p.smartRoute} JD)`).join(', ')}${diff.length>4?'…':''}. Check the source snapshot; no parcels were added twice.`);
   if(geojson?.features){const known=new Set(geojson.features.map(zipOf)),missing=Object.values(c.byZip).filter(p=>!known.has(p.postcode));if(missing.length)messages.push(`Missing map boundaries for ${missing.map(p=>p.postcode).join(', ')} (${missing.reduce((n,p)=>n+p.stops,0)} stops). These remain in the totals and cannot be assigned on the map.`);}
   if(smartRouteStandalone)messages.push('Waybill matching and the separate optimizer require the normal ITMS delivery import.');
@@ -187,7 +222,7 @@ async function readSmartRouteFile(file){
   if(!file)return;
   try{
     if(file.size>20*1024*1024)throw Error('Smart Route JSON is larger than 20 MB.');
-    const candidate=SmartRouteImport.validate(JSON.parse(await file.text()));
+    const candidate=window.SmartRouteImport.validate(JSON.parse(await file.text()));
     const same=smartRouteCapture&&candidate.capturedAt===smartRouteCapture.capturedAt&&candidate.totalStops===smartRouteCapture.totalStops&&candidate.totalParcels===smartRouteCapture.totalParcels;
     if(smartRouteCapture&&!same&&!confirm('Replace the Smart Route stop snapshot? Existing driver assignments are retained.'))return;
     const now=new Date(),date=new Date(candidate.capturedAt);if((date.toDateString()!==now.toDateString()||date.getTime()>Date.now()+5*60000)&&!confirm(`This capture is dated ${date.toLocaleString()}. Import it for review anyway?`))return;
